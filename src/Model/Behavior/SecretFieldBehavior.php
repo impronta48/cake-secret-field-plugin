@@ -67,25 +67,14 @@ class SecretFieldBehavior extends Behavior
         }
     }
 
-    /**
-     * Decrypt a single stored value using this behavior's configured cipher.
-     *
-     * Useful when a value bypasses the automatic beforeFind formatter — e.g. rows
-     * eager-loaded through another table's query. Safe to call on already-decrypted
-     * or null values (returned unchanged).
-     *
-     * @param string|null $value Stored (possibly encrypted) value.
-     * @return string|null Decrypted value.
-     */
-    public function decryptValue(?string $value): ?string
-    {
-        return $this->cipher->decrypt($value);
-    }
-
     public function beforeFind(EventInterface $event, Query $query, ArrayObject $options, bool $primary): void
     {
         $fields = (array)$this->getConfig('fields');
 
+        // PREPEND so decryption runs before any downstream result formatter. Notably
+        // find('list') registers its scalar id => displayField formatter first; without
+        // prepending, our decrypt step would run after it on already-reduced scalars and
+        // leave ciphertext in the list. Prepending decrypts the entity field first.
         $query->formatResults(function (CollectionInterface $results) use ($fields) {
             return $results->map(function ($row) use ($fields) {
                 foreach ($fields as $field) {
@@ -116,6 +105,6 @@ class SecretFieldBehavior extends Behavior
 
                 return $row;
             });
-        });
+        }, Query::PREPEND);
     }
 }
